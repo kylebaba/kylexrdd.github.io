@@ -6,7 +6,7 @@
   var CELL = 6;          // hucre araligi (px)
   var SPEED = 0.8;       // hareket hizi
   var HOLE = 0.35;       // ortadaki bosluk (1 = ekranin kisa kenarinin yarisi)
-  var LOGO_W = 0.42;     // logo genisligi (ayni birim)
+  var LOGO_W = 0.47;     // logo genisligi (ayni birim)
   var POINTER = 1;       // imlece tepki, 0 = kapali
 
   var canvas = document.getElementById("vortex");
