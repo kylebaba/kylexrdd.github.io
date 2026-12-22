@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XRDD</title>
+<link rel="icon" type="image/png" href="../../favicon-small.png">
+<style>
+  html, body { height: 100%; margin: 0; background: #000; overflow: hidden; }
+  body { display: grid; place-items: center; }
+
+  /* Iki katman ust uste: logo + glitch sirasinda beliren kayik golge */
+  #led { display: grid; -webkit-user-select: none; user-select: none; }
+  #led pre {
+    grid-area: 1 / 1;
+    margin: 0;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-variant-ligatures: none;
+    white-space: pre;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  #ghost { color: #c22a00; }
+  #on    { color: #ffb51a; text-shadow: 0 0 .35em rgba(255, 140, 0, .6), 0 0 1.4em rgba(255, 110, 0, .3); }
+</style>
+</head>
+<body>
+  <div id="led" role="img" aria-label="XRDD">
+    <pre id="ghost" aria-hidden="true"></pre>
+    <pre id="on" aria-hidden="true"></pre>
+  </div>
+<script>
+(function () {
+  // xrdd.png'deki logodan uretildi: # nokta, . bos.
+  // Elle duzenlenebilir (butun satirlar ayni uzunlukta olmali).
+  var LOGO = [
+    ".#############......##########################...........##############.........##############..........",
+    "..###########.........########...################.........################.......################.......",
+    "...#########...........#####......################.........################.......################......",
+    "....#######............####........####......######.........####......######.......####......######.....",
+    ".....######............###.........####.......#####.........####........#####......####........#####....",
+    "......#####............###.........####........#####........####.........####......####.........####....",
+    "......######...........##..........####........#####........####.........#####.....####.........#####...",
+    ".......#####..........###..........####.........#####.......####..........####.....####..........####...",
+    ".......######.........##...........####.........#####.......####..........#####....####..........#####..",
+    "........#####........###...........####.........#####.......####...........####....####...........####..",
+    "........#####........##............####.........#####.......####...........####....####...........####..",
+    ".........#####......###............####.........#####.......####............####...####............####.",
+    ".........#####......##.............####..........####.......####............####...####............####.",
+    "..........#####....###.............####..........####.......####............####...####............####.",
+    "..........#####....##..............####.........#####.......####............####...####............####.",
+    "..........#####...###..............####.........#####.......####.............####..####............#####",
+    ".....###########..#########.......###################......##########........####.###########.......####",
+    ".....###########.#########........###################......###############...####.###############...####",
+    "......####################........##################.......################..####.################..####",
+    "......###################.........#######...########.......#######...#######.####.#######...#######.####",
+    ".......#################..........#######...#######........#######...#######.############...#######.####",
+    "........################..........#######...#######........#######...#######.############...#######.####",
+    "........###############...........#######...######.........#######...#######.############...#######.####",
+    ".........##############...........###############..........#######...#######.############...#######.####",
+    ".........#############............##############...........#######...#######.############...#######.####",
+    ".........#############............################.........#######...#######.############...#######.####",
+    "........###############...........#######.#########........#######...#######.############...#######.####",
+    "........###############...........#######..########........#######...#######.############...#######.####",
+    ".......########.########..........#######..########........#######...#######.####.#######...#######.####",
+    "......########..#########.........#######...#######........#######...#######.####.#######...#######.####",
+    "......########..#########.........#######...#######........#######...#######.####.#######...#######.####",
+    ".....########....#########........#######...#######........################..####.################..####",
+    ".....########....#########........#######...#######........###############...####.###############..####.",
+    ".....#######......########........######.....#######.......#############....####..#############....####.",
+    ".........###......#####............####.......#####.........####............####...####............####.",
+    ".........##........#####...........####.......#####.........####............####...####............####.",
+    "........###........#####...........####........####.........####............####...####............####.",
+    "........##.........######..........####........#####........####...........####....####...........####..",
+    ".......###..........#####..........####.........####........####...........####....####...........####..",
+    ".......##...........#####..........####.........#####.......####..........#####....####..........####...",
+    "......###............#####.........####..........####.......####..........####.....####..........####...",
+    "......##.............#####.........####..........#####......####.........#####.....####.........#####...",
+    ".....###..............#####........####..........#####......####.........####......####.........####....",
+    "....####..............#####........####...........#####.....####........####.......####........####.....",
+    "...#####..............######.......####...........######....####......######.......####.......####......",
+    "..######.............########.....######...........######..################.......###############.......",
+    ".########...........##########...########..........######################........###############........",
+    "##########.........########################.........###################.........##############.........."
+  ];
+
+  var DOT = "\u2022";
+  var PAD = 6;                       // yanlarda, kayan satirlar icin bosluk (sutun)
+  var MAX_W = 1100;                  // px
+  var STEP_MS = 55;                  // glitch sirasinda goruntu kac ms'de bir degisir
+  var REST = [900, 2800];            // iki glitch arasi bekleme (ms, en az - en cok)
+  var BURST = [4, 11];               // bir glitch kac adim surer (en az - en cok)
+
+  var W = LOGO[0].length, COLS = W + PAD * 2, ROWS = LOGO.length;
+  var led = document.getElementById("led");
+  var on = document.getElementById("on");
+  var ghost = document.getElementById("ghost");
+
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function randInt(a, b) { return Math.floor(rand(a, b + 1)); }
+
+  // shift[r]: r satirinin yatay kaymasi; drop: noktanin sonme olasiligi
+  function render(shift, drop) {
+    var out = [];
+    for (var r = 0; r < ROWS; r++) {
+      var line = "", x = PAD + (shift ? shift[r] : 0);
+      for (var c = 0; c < COLS; c++) {
+        var lit = LOGO[r].charAt(c - x) === "#" && !(drop && Math.random() < drop[r]);
+        line += lit ? DOT : " ";
+      }
+      out.push(line);
+    }
+    return out.join("\n");
+  }
+
+  var CLEAN = render(null, null);
+  function calmFrame() { on.textContent = CLEAN; ghost.textContent = ""; }
+
+  // Logoyu yatay bantlara bolup rastgele kaydir; power 0-1 arasi siddet
+  function glitchFrame(power) {
+    var shift = [], drop = [], r;
+    for (r = 0; r < ROWS; r++) { shift.push(0); drop.push(0); }
+
+    for (var n = randInt(1, 1 + Math.round(power * 5)); n > 0; n--) {
+      var top = randInt(0, ROWS - 1), h = randInt(1, 2 + Math.round(power * 7));
+      var dx = randInt(1, 1 + Math.round(power * 9)) * (Math.random() < 0.5 ? -1 : 1);
+      var lost = Math.random() < 0.35 ? rand(0.15, 0.6) : 0;
+      for (r = top; r < Math.min(ROWS, top + h); r++) { shift[r] = dx; drop[r] = lost; }
+    }
+    on.textContent = render(shift, drop);
+
+    var g = randInt(1, 1 + Math.round(power * 2)) * (Math.random() < 0.5 ? -1 : 1);
+    ghost.textContent = render(shift.map(function (s) { return g - s; }), null);
+  }
+
+  function advance(ch) {
+    var probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;visibility:hidden;letter-spacing:0;word-spacing:0";
+    probe.textContent = new Array(101).join(ch);
+    on.appendChild(probe);
+    var w = probe.getBoundingClientRect().width / 100;
+    on.removeChild(probe);
+    return w;
+  }
+
+  // Nokta araligini ekrana, nokta capini da yazi tipine gore ayarla.
+  // Aralik tam cihaz pikseline yuvarlanir, yoksa noktalar dalgali gorunur.
+  function fit() {
+    // innerWidth mobilde tasan icerikle buyur; clientWidth gercek ekran genisligidir
+    var root = document.documentElement;
+    var dpr = window.devicePixelRatio || 1;
+    var pitch = Math.min(root.clientWidth / COLS, MAX_W / W, root.clientHeight * 0.9 / ROWS);
+    pitch = Math.max(1, Math.floor(pitch * dpr)) / dpr;
+
+    var ctx = document.createElement("canvas").getContext("2d");
+    ctx.font = "200px " + getComputedStyle(on).fontFamily;
+    var m = ctx.measureText(DOT);
+    var ink = (m.actualBoundingBoxRight + m.actualBoundingBoxLeft) / 200 || 0.36;
+
+    led.style.fontSize = (pitch * 0.82 / ink) + "px";
+    led.style.lineHeight = pitch + "px";
+    led.style.width = pitch * COLS + "px";
+    led.style.height = pitch * ROWS + "px";
+    var dotW = advance(DOT);
+    led.style.letterSpacing = (pitch - dotW) + "px";
+    led.style.wordSpacing = (dotW - advance(" ")) + "px";
+  }
+
+  // Dongu: duzgun logo -> kisa glitch -> duzgun logo ...
+  var timer = 0;
+  function rest() {
+    calmFrame();
+    timer = setTimeout(function () {
+      // Cogu glitch hafif, arada bir sert
+      burst(randInt(BURST[0], BURST[1]), Math.random() < 0.35 ? rand(0.7, 1) : rand(0.15, 0.5));
+    }, rand(REST[0], REST[1]));
+  }
+  function burst(left, power) {
+    if (left <= 0) return rest();
+    if (Math.random() < 0.2) calmFrame(); // arada bir an duzelir gibi olsun
+    else glitchFrame(power);
+    timer = setTimeout(function () { burst(left - 1, power); }, STEP_MS);
+  }
+
+  fit(); // noktalar basilmadan once, yoksa sayfa bir an tasar
+  window.addEventListener("resize", fit);
+
+  // Hareketi kapatan kullanicilara sabit logo
+  var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function run() {
+    clearTimeout(timer);
+    if (still.matches) calmFrame(); else rest();
+  }
+  if (still.addEventListener) still.addEventListener("change", run);
+  run();
+})();
+</script>
+</body>
+</html>
